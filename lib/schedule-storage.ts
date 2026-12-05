@@ -15,6 +15,7 @@ import {
   isCancelledSiteSchedule,
 } from "@/lib/cancelled-schedules"
 import { normalizeRegionName, normalizeVenueName } from "@/lib/venue-display"
+import { getSwimitClassDefinitions } from "@/lib/swimit-class-config"
 
 const STORAGE_KEY = "schedules"
 const CHANGES_KEY = "schedule_changes"
@@ -201,6 +202,23 @@ function createSwimitLaneClasses(prefix: string, time: string, region: string): 
   ]
 }
 
+function createKnownSourceClasses(prefix: string, date: string, time: string, region: string) {
+  const definitions = getSwimitClassDefinitions(date)
+  if (!definitions) return createSwimitLaneClasses(prefix, time, region)
+
+  return definitions.map((definition, index) =>
+    createClass(
+      prefix,
+      index + 1,
+      `${index + 1}레인`,
+      definition.name,
+      definition.time ?? time,
+      "",
+      "결제가능"
+    )
+  )
+}
+
 const SWIMIT_SITE_SCHEDULES: Array<Omit<Schedule, "id" | "createdAt" | "isConfirmed">> = [
   {
     date: "2026-06-14",
@@ -282,6 +300,86 @@ const SWIMIT_SITE_SCHEDULES: Array<Omit<Schedule, "id" | "createdAt" | "isConfir
     coachName: "",
     classes: createSwimitLaneClasses("swimit-dongtan-20261025", "14:00~16:00", "동탄"),
   },
+  {
+    date: "2026-12-19",
+    region: "서울 송파",
+    venue: "서울 송파 · 헬스보이짐",
+    address: "서울특별시 송파구 송파대로 260 제일 오피스텔 B1~B3",
+    className: "수영 특강 일정",
+    time: "17:15~19:15",
+    coachName: "",
+    classes: createKnownSourceClasses("swimit-songpa-20261219", "2026-12-19", "17:15~19:15", "송파"),
+  },
+  {
+    date: "2026-12-27",
+    region: "경기 동탄",
+    venue: "경기 동탄 · 스윔스튜디오제이",
+    address: "경기도 화성시 동탄구 동탄신리천로 414 경서타워 4층 스윔스튜디오제이",
+    className: "영법별 장거리 집중 특강",
+    time: "14:00~17:00",
+    coachName: "",
+    classes: createKnownSourceClasses("swimit-dongtan-20261227", "2026-12-27", "14:00~17:00", "동탄"),
+  },
+  {
+    date: "2027-01-09",
+    region: "대구",
+    venue: "대구 · 올스위머 상인점",
+    address: "대구 달서구 월곡로 330 지하1층",
+    className: "수영 특강 일정",
+    time: "16:30~18:30",
+    coachName: "",
+    classes: createKnownSourceClasses("swimit-daegu-20270109", "2027-01-09", "16:30~18:30", "대구"),
+  },
+  {
+    date: "2027-01-10",
+    region: "부산",
+    venue: "부산 · 조이풀스윔",
+    address: "부산광역시 부산진구 백양관문로 20 현대빌딩 지하 1, 2층",
+    className: "수영 특강 일정",
+    time: "14:00~16:00",
+    coachName: "",
+    classes: createKnownSourceClasses("swimit-busan-20270110", "2027-01-10", "14:00~16:00", "부산"),
+  },
+  {
+    date: "2027-01-16",
+    region: "서울 은평",
+    venue: "서울 은평 · 북한산힐스테이트3차",
+    address: "서울시 은평구 불광로 122-10 커뮤니티센터",
+    className: "수영 특강 일정",
+    time: "17:00~19:00",
+    coachName: "",
+    classes: createKnownSourceClasses("swimit-eunpyeong-20270116", "2027-01-16", "17:00~19:00", "은평"),
+  },
+  {
+    date: "2027-01-23",
+    region: "서울 송파",
+    venue: "서울 송파 · 헬스보이짐",
+    address: "서울특별시 송파구 송파대로 260 제일 오피스텔 B1~B3",
+    className: "수영 특강 일정",
+    time: "17:15~19:15",
+    coachName: "",
+    classes: createKnownSourceClasses("swimit-songpa-20270123", "2027-01-23", "17:15~19:15", "송파"),
+  },
+  {
+    date: "2027-01-24",
+    region: "서울 목동",
+    venue: "서울 목동 · 목동스포츠센터",
+    address: "서울특별시 양천구 목동서로 130 목동스포츠센터",
+    className: "수영 특강 일정",
+    time: "14:00~16:00",
+    coachName: "",
+    classes: createKnownSourceClasses("swimit-mokdong-20270124", "2027-01-24", "14:00~16:00", "목동"),
+  },
+  {
+    date: "2027-01-31",
+    region: "경기 동탄",
+    venue: "경기 동탄 · 스윔스튜디오제이",
+    address: "경기도 화성시 동탄구 동탄신리천로 414 경서타워 4층 스윔스튜디오제이",
+    className: "영법별 장거리 집중 특강",
+    time: "14:00~17:00",
+    coachName: "",
+    classes: createKnownSourceClasses("swimit-dongtan-20270131", "2027-01-31", "14:00~17:00", "동탄"),
+  },
 ]
 
 interface SwimitSourceResponse {
@@ -340,8 +438,48 @@ function normalizeSchedule(schedule: Schedule): Schedule {
   }
 }
 
-function shouldReplaceSiteClasses(schedule: Schedule) {
-  return schedule.classes.length === 1 && schedule.classes[0]?.name === "1부"
+function mergeSiteClassesIntoExisting(
+  existingClasses: ScheduleClass[],
+  siteClasses: ScheduleClass[],
+  scheduleTime: string
+): ScheduleClass[] {
+  const siteLanes = new Set(siteClasses.map((item) => item.lane))
+  const mergedClasses = siteClasses.map((siteClass) => {
+    const existingClass = existingClasses.find((item) => item.lane === siteClass.lane)
+    if (!existingClass) {
+      return {
+        ...siteClass,
+        id: createId(),
+      }
+    }
+
+    return {
+      ...existingClass,
+      name: siteClass.name,
+      time: siteClass.time || scheduleTime,
+      seatStatus: siteClass.seatStatus,
+      bookingStatus: siteClass.bookingStatus,
+      isOpen: siteClass.isOpen,
+    }
+  })
+
+  const retainedAssignedClasses = existingClasses
+    .filter((item) => !siteLanes.has(item.lane) && (item.coachName || item.isCoachChecked))
+    .map((item) => ({
+      ...item,
+      isOpen: false,
+      bookingStatus: "운영 없음",
+      seatStatus: "",
+    }))
+
+  const preservedCoachCount = mergedClasses.filter((item) => item.coachName).length
+  console.info("[ScheduleSync] 원본 레인 시간표를 병합했습니다.", {
+    sourceLaneCount: siteClasses.length,
+    preservedCoachCount,
+    retainedAssignedLaneCount: retainedAssignedClasses.length,
+  })
+
+  return [...mergedClasses, ...retainedAssignedClasses]
 }
 
 function applyKnownScheduleCorrections(schedule: Schedule): Schedule {
@@ -938,8 +1076,11 @@ async function mergeSwimitSchedules(
     const existingIndex = schedules.findIndex((schedule) => isSameSiteSchedule(schedule, siteSchedule))
     if (existingIndex !== -1) {
       const existingSchedule = schedules[existingIndex]
-      const shouldReplaceClasses = shouldReplaceSiteClasses(existingSchedule)
-      const nextClasses = shouldReplaceClasses ? siteSchedule.classes : existingSchedule.classes
+      const nextClasses = mergeSiteClassesIntoExisting(
+        existingSchedule.classes,
+        siteSchedule.classes,
+        siteSchedule.time
+      )
       const candidateSchedule = applyKnownScheduleCorrections(normalizeSchedule({
         ...existingSchedule,
         region: siteSchedule.region || existingSchedule.region,

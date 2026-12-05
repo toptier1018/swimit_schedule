@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { Schedule, ScheduleClass } from "@/types/schedule"
 import { filterCancelledSiteSchedules } from "@/lib/cancelled-schedules"
 import { normalizeRegionName, normalizeVenueName } from "@/lib/venue-display"
+import { getSwimitClassDefinitions } from "@/lib/swimit-class-config"
 
 const SWIMIT_SOURCE_URL = "https://swimit.vercel.app/"
 
@@ -256,6 +257,40 @@ function createLaneClasses(prefix: string, time: string, region: string): Schedu
   ]
 }
 
+function createSourceClasses(
+  prefix: string,
+  date: string,
+  time: string,
+  source: SourceSchedule
+): ScheduleClass[] {
+  const definitions = getSwimitClassDefinitions(
+    date,
+    [...source.scheduleSummaryLines, source.location, source.venue].join(" ")
+  )
+
+  if (!definitions) return createLaneClasses(prefix, time, source.locationCode)
+
+  const classes = definitions.map((definition, index) =>
+    createClass(
+      prefix,
+      index + 1,
+      `${index + 1}레인`,
+      definition.name,
+      definition.time ?? time,
+      "",
+      "결제가능"
+    )
+  )
+
+  console.info("[SwimitSource] 원본 일정 클래스 구성을 생성했습니다.", {
+    date,
+    classCount: classes.length,
+    classNames: classes.map((item) => item.name),
+  })
+
+  return classes
+}
+
 function parseLaneClasses(block: string, prefix: string, time: string, region: string) {
   const laneMatches = [...block.matchAll(/([1-9]레인)\s+(.+?)\s+(1자리 남음|2자리 남음|3자리 남음|4자리 남음|5자리 남음|6자리 남음|7자리 남음|마감임박|마감)?\s*(결제가능|예약대기|운영 없음)/g)]
 
@@ -299,6 +334,11 @@ function getVenue(location: string, venue: string) {
   if (location.includes("샤크베이") || venue.includes("샤크베이")) return normalizeVenueName("샤크베이 1호점")
   if (location.includes("스윔스튜디오제이") || location.includes("동탄")) return normalizeVenueName("스윔스튜디오제이")
   if (location.includes("부산") || venue.includes("조이풀스윔")) return normalizeVenueName("조이풀스윔")
+  if (location.includes("송파") || venue.includes("헬스보이짐")) return normalizeVenueName("헬스보이짐")
+  if (location.includes("대구") || venue.includes("올스위머")) return normalizeVenueName("올스위머 상인점")
+  if (location.includes("북한산") || venue.includes("북한산힐스테이트")) {
+    return normalizeVenueName("북한산힐스테이트3차")
+  }
   return normalizeVenueName(location || venue)
 }
 
@@ -310,6 +350,10 @@ function getClassPrefix(source: SourceSchedule, date: string) {
     return `swimit-cheongna-${date.replaceAll("-", "")}`
   }
   if (source.locationCode === "동탄") return `swimit-dongtan-${date.replaceAll("-", "")}`
+  if (source.locationCode === "송파") return `swimit-songpa-${date.replaceAll("-", "")}`
+  if (source.locationCode === "대구") return `swimit-daegu-${date.replaceAll("-", "")}`
+  if (source.locationCode === "부산") return `swimit-busan-${date.replaceAll("-", "")}`
+  if (source.locationCode === "은평") return `swimit-eunpyeong-${date.replaceAll("-", "")}`
   return `swimit-${source.id}-${date.replaceAll("-", "")}`
 }
 
@@ -353,10 +397,21 @@ function extractEmbeddedSource(script: string) {
   const scheduleArray = extractScheduleArray(script)
   if (!scheduleArray || !scheduleArray.includes("scheduleSummaryLines")) return null
 
-  // The schedule app stores its data as JavaScript literals in the Next.js chunk.
-  const sourceSchedules = Function(`"use strict"; return (${scheduleArray})`)() as SourceSchedule[]
+  // 특수 프로그램은 번들 내부의 축약 변수로 참조됩니다. 일정의 기본 필드만 안전하게 평가합니다.
+  const serializableArray = scheduleArray.replace(
+    /(?:specialClass|addonSpecialClass):[A-Za-z_$][\w$]*/g,
+    (match) => `${match.split(":")[0]}:null`
+  )
 
-  return { sourceSchedules }
+  try {
+    const sourceSchedules = Function(`"use strict"; return (${serializableArray})`)() as SourceSchedule[]
+    return { sourceSchedules }
+  } catch (error) {
+    console.warn("[SwimitSource] 번들 일정 데이터 정규화에 실패했습니다.", {
+      message: error instanceof Error ? error.message : String(error),
+    })
+    return null
+  }
 }
 
 async function parseEmbeddedSchedules(html: string) {
@@ -384,10 +439,8 @@ async function parseEmbeddedSchedules(html: string) {
       if (!firstTime) return []
 
       const classPrefix = getClassPrefix(source, date)
-      // 원본 사이트의 일정 목록에는 레인별 제목이 항상 포함되지 않아,
-      // 지역별 기본 시간표를 사용합니다. 코치 배정은 빈 값으로 생성합니다.
-      const classes = createLaneClasses(classPrefix, firstTime, source.locationCode)
-      console.info("[SwimitSource] 코치 미배정 기본 시간표를 생성했습니다.", {
+      const classes = createSourceClasses(classPrefix, date, firstTime, source)
+      console.info("[SwimitSource] 코치 미배정 원본 시간표를 생성했습니다.", {
         date,
         venue: getVenue(source.location, source.venue),
         classCount: classes.length,

@@ -8,6 +8,9 @@ const VENUE_DISPLAY_BY_KEY: Record<string, string> = {
   "샤크베이 1호점": "경기 동탄 · 샤크베이 1호점",
   "더스포츠센터": "부산 해운대 · 더스포츠센터",
   "조이풀스윔": "부산 · 조이풀스윔",
+  "헬스보이짐": "서울 송파 · 헬스보이짐",
+  "올스위머 상인점": "대구 · 올스위머 상인점",
+  "북한산힐스테이트3차": "서울 은평 · 북한산힐스테이트3차",
 }
 
 const REGION_DISPLAY_BY_KEY: Record<string, string> = {
@@ -19,6 +22,8 @@ const REGION_DISPLAY_BY_KEY: Record<string, string> = {
   인천: "인천 청라",
   동탄: "경기 동탄",
   부산: "부산",
+  송파: "서울 송파",
+  대구: "대구",
 }
 
 export function normalizeRegionName(region: string): string {
