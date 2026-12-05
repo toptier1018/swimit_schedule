@@ -7,8 +7,9 @@ export interface SwimitClassDefinition {
 // 키는 YYYY-MM-DD 형식이며, 원본 일정이 바뀌면 동기화 로그로 확인할 수 있습니다.
 export const SWIMIT_CLASS_OVERRIDES: Record<string, SwimitClassDefinition[]> = {
   "2026-12-19": [
-    { name: "저항 교정 특강" },
-    { name: "저항 진단 프로그램" },
+    { name: "접영" },
+    { name: "평영" },
+    { name: "자유형" },
   ],
   "2026-12-27": [
     { name: "자유형 장거리 집중반" },
